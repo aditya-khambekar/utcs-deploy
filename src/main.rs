@@ -33,6 +33,10 @@ struct Args {
     /// Use this host instead of the least-loaded host
     #[arg(long)]
     host: Option<String>,
+
+    /// Remove remote files that are not in the local dir
+    #[arg(long, default_value_t = false)]
+    delete: bool,
 }
 
 fn run(args: Args) -> Result<i32> {
@@ -44,6 +48,15 @@ fn run(args: Args) -> Result<i32> {
     if !args.local_dir.is_dir() {
         bail!("local dir not found: {}", args.local_dir.display());
     }
+
+    let log_dir = args
+        .log_dir
+        .clone()
+        .unwrap_or_else(|| args.local_dir.join("logs"));
+    fs::create_dir_all(&log_dir)?;
+    // Name the log before sync so the path is fixed, but create the file after
+    // sync so this run's log is not part of the copy.
+    let log_path = log::name_log(&log_dir, &args.prefix);
 
     let (host, chosen) = if let Some(host) = args.host.clone() {
         (host, None)
@@ -61,14 +74,20 @@ fn run(args: Args) -> Result<i32> {
         println!("Reused: {}", choice.reused);
     }
 
-    let log_dir = args
-        .log_dir
-        .clone()
-        .unwrap_or_else(|| args.local_dir.join("logs"));
-    fs::create_dir_all(&log_dir)?;
-    let log_path = log::name_log(&log_dir, &args.prefix);
-
-    remote::copy_dir(&args.user, &host, &args.local_dir, &args.remote_dir)?;
+    let exclude = remote::log_exclude(&args.local_dir, &log_dir);
+    let n = remote::sync_dir(
+        &args.user,
+        &host,
+        &args.local_dir,
+        &args.remote_dir,
+        args.delete,
+        exclude.as_deref(),
+    )?;
+    if n > 0 {
+        println!("updated {n} path(s)");
+    } else {
+        println!("remote tree already matches");
+    }
 
     if let Err(e) = host::remember(&args.user, &args.local_dir, &args.remote_dir, &host) {
         eprintln!("warning: could not remember host: {e:#}");
