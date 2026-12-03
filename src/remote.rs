@@ -61,8 +61,6 @@ pub fn log_exclude(local_dir: &Path, log_dir: &Path) -> Option<String> {
 /// Arguments for one `rsync` invocation. `args` is the full argv after the
 /// `rsync` program name, in spawn order, including the source and destination.
 pub struct RsyncSpec {
-    pub source: PathBuf,
-    pub destination: String,
     pub args: Vec<String>,
 }
 
@@ -97,12 +95,8 @@ pub fn rsync_spec(
     args.push("-e".to_string());
     args.push("ssh".to_string());
     args.push(source_arg);
-    args.push(destination.clone());
-    RsyncSpec {
-        source,
-        destination,
-        args,
-    }
+    args.push(destination);
+    RsyncSpec { args }
 }
 
 fn with_trailing_slash(path: &Path) -> PathBuf {
@@ -256,9 +250,8 @@ mod tests {
         );
         let destination = format!("ada@lab.cs.utexas.edu:{}", q(remote));
         assert_eq!(destination, "ada@lab.cs.utexas.edu:~/'x y'");
-        assert_eq!(spec.destination, destination);
-        assert!(spec.source.to_string_lossy().ends_with('/'));
-        assert_eq!(spec.source.to_string_lossy(), "/work/app/");
+        assert_eq!(spec.args[spec.args.len() - 2], "/work/app/");
+        assert!(spec.args[spec.args.len() - 2].ends_with('/'));
         assert_eq!(
             spec.args,
             vec![
@@ -277,7 +270,6 @@ mod tests {
     #[test]
     fn rsync_spec_does_not_double_an_existing_trailing_slash() {
         let spec = rsync_spec("u", "h", Path::new("/tmp/proj/"), "/r", false, None);
-        assert_eq!(spec.source.to_string_lossy(), "/tmp/proj/");
         assert_eq!(spec.args[spec.args.len() - 2], "/tmp/proj/");
     }
 
