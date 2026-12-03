@@ -30,7 +30,7 @@ struct Args {
     #[arg(short, long, default_value = "deploy")]
     prefix: String,
 
-    /// Use this host instead of picking a random one
+    /// Use this host instead of the least-loaded host
     #[arg(long)]
     host: Option<String>,
 }
@@ -45,18 +45,34 @@ fn run(args: Args) -> Result<i32> {
         bail!("local dir not found: {}", args.local_dir.display());
     }
 
-    let host = match &args.host {
-        Some(h) => h.clone(),
-        None => host::get_random()?,
+    let (host, chosen) = if let Some(host) = args.host.clone() {
+        (host, None)
+    } else {
+        let choice = host::choose(&args.user, &args.local_dir, &args.remote_dir)?;
+        let host = choice.fqdn.clone();
+        (host, Some(choice))
     };
     println!("User: {}", args.user);
     println!("Host: {host}");
+    if let Some(choice) = &chosen {
+        println!("Name: {}", choice.name);
+        println!("Load: {:.2}", choice.load);
+        println!("Users: {}", choice.users);
+        println!("Reused: {}", choice.reused);
+    }
 
-    let log_dir = args.log_dir.clone().unwrap_or_else(|| args.local_dir.join("logs"));
+    let log_dir = args
+        .log_dir
+        .clone()
+        .unwrap_or_else(|| args.local_dir.join("logs"));
     fs::create_dir_all(&log_dir)?;
     let log_path = log::name_log(&log_dir, &args.prefix);
 
     remote::copy_dir(&args.user, &host, &args.local_dir, &args.remote_dir)?;
+
+    if let Err(e) = host::remember(&args.user, &args.local_dir, &args.remote_dir, &host) {
+        eprintln!("warning: could not remember host: {e:#}");
+    }
 
     println!("Log path: {}", log_path.display());
     let log = File::create(&log_path)?;
