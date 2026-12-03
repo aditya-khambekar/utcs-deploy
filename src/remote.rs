@@ -137,9 +137,10 @@ fn ensure_remote_dir(user: &str, host: &str, remote_dir: &str) -> Result<()> {
     Ok(())
 }
 
-/// Copy rsync's stdout to this process's stdout, in order, and count non-empty
-/// lines. A line is empty when it has no bytes before its newline.
-fn count_itemized_lines(pipe: impl Read) -> Result<usize> {
+/// Count non-empty itemized lines on rsync's stdout. When `show` is set, copy
+/// those lines to this process's stdout in order. A line is empty when it has
+/// no bytes before its newline.
+fn count_itemized_lines(pipe: impl Read, show: bool) -> Result<usize> {
     let mut reader = BufReader::new(pipe);
     let mut out = std::io::stdout();
     let mut count = 0usize;
@@ -152,8 +153,10 @@ fn count_itemized_lines(pipe: impl Read) -> Result<usize> {
         if n == 0 {
             break;
         }
-        out.write_all(&line).context("writing rsync stdout")?;
-        let _ = out.flush();
+        if show {
+            out.write_all(&line).context("writing rsync stdout")?;
+            let _ = out.flush();
+        }
         let mut end = line.len();
         if line.last() == Some(&b'\n') {
             end -= 1;
@@ -171,8 +174,9 @@ fn count_itemized_lines(pipe: impl Read) -> Result<usize> {
 /// Create `remote_dir` on the host, then rsync the contents of `local_dir`
 /// into it. Returns how many non-empty itemized lines rsync wrote.
 ///
-/// Does not run a remote script and does not print the summary line. A
-/// non-zero mkdir or rsync status fails the deploy. Empty rsync stdout is `0`.
+/// Itemized lines are printed only when `show_changes` is set. Does not run a
+/// remote script and does not print the summary line. A non-zero mkdir or
+/// rsync status fails the deploy. Empty rsync stdout is `0`.
 pub fn sync_dir(
     user: &str,
     host: &str,
@@ -180,6 +184,7 @@ pub fn sync_dir(
     remote_dir: &str,
     delete: bool,
     exclude: Option<&str>,
+    show_changes: bool,
 ) -> Result<usize> {
     ensure_remote_dir(user, host, remote_dir)?;
     let spec = rsync_spec(user, host, local_dir, remote_dir, delete, exclude);
@@ -193,7 +198,7 @@ pub fn sync_dir(
         .spawn()
         .context("spawning rsync")?;
     let stdout = child.stdout.take().context("rsync stdout was not piped")?;
-    let forwarded = count_itemized_lines(stdout);
+    let forwarded = count_itemized_lines(stdout, show_changes);
     let status = child.wait().context("waiting for rsync")?;
     if !status.success() {
         bail!("rsync failed with {status}");

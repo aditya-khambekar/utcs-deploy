@@ -23,6 +23,7 @@ cargo run -- <service-script> --user <utcs_username> --local-dir <path> --remote
 - `--prefix`, `-p` — log file prefix (default `deploy`).
 - `--host` — use this host instead of the least-loaded host. This overrides automatic selection and is used as the SSH target. The value is still recorded, so the next run without `--host` can stay there.
 - `--delete` — remove remote files that are not in the local dir. Off by default.
+- `--changes` — print each path rsync changes. Off by default. The `updated N path(s)` summary is always printed.
 
 ### Automatic selection
 With no `--host`, the tool keeps hosts that are `up` and picks among them:
@@ -34,7 +35,7 @@ With no `--host`, the tool keeps hosts that are `up` and picks among them:
 The short name, load, user count, and whether the host was reused are printed.
 
 ### Sync
-rsync sends only changes. The first contact with a host sends the full tree; a later sync to that same host sends the difference. Itemized rsync output is the diff. When files changed, the tool prints `updated N path(s)`. When nothing changed, it prints `remote tree already matches`.
+rsync sends only changes. The first contact with a host sends the full tree; a later sync to that same host sends the difference. Pass `--changes` to print the itemized path list. When files changed, the tool prints `updated N path(s)`. When nothing changed, it prints `remote tree already matches`.
 
 `--delete` is off by default, so the copy is an overlay: files removed locally are left on the host. With `--delete`, remote paths that are missing locally are removed, including files a previous service script created.
 

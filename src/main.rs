@@ -37,6 +37,10 @@ struct Args {
     /// Remove remote files that are not in the local dir
     #[arg(long, default_value_t = false)]
     delete: bool,
+
+    /// Print each path rsync changes
+    #[arg(long, default_value_t = false)]
+    changes: bool,
 }
 
 fn run(args: Args) -> Result<i32> {
@@ -82,6 +86,7 @@ fn run(args: Args) -> Result<i32> {
         &args.remote_dir,
         args.delete,
         exclude.as_deref(),
+        args.changes,
     )?;
     if n > 0 {
         println!("updated {n} path(s)");
